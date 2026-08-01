@@ -15,22 +15,19 @@ import SecretWindow from "./Windows/secretwindow.js";
 const loadingScreen = document.getElementById("FullScreenLoading");
 if (loadingScreen) {
   let opacity = 1;
-  const fadeStep = 0.02;
-  const fadeInterval = 25;
+  const FADE_STEP = 0.02;
 
-  const outer = setInterval(() => {
-    const fadeOut = setInterval(() => {
-      opacity -= fadeStep;
-      loadingScreen.style.opacity = opacity;
-
-      if (opacity <= 0) {
-        clearInterval(fadeOut);
-        loadingScreen.style.display = "none";
-        loadingScreen.style.pointerEvents = "none";
-      }
-    }, fadeInterval);
-    if (opacity <= 0) clearInterval(outer);
-  }, 1000);
+  const fadeOut = () => {
+    opacity -= FADE_STEP;
+    loadingScreen.style.opacity = Math.max(0, opacity);
+    if (opacity > 0) {
+      requestAnimationFrame(fadeOut);
+    } else {
+      loadingScreen.style.display = "none";
+      loadingScreen.style.pointerEvents = "none";
+    }
+  };
+  setTimeout(fadeOut, 1000);
 }
 
 /** @type {Map<string, WindowConfig>} */
@@ -144,7 +141,7 @@ const startupwindows = new Map([
     {
       height: 600,
       width: 550,
-      posiiton: "center",
+      position: "center",
       icon: null,
       title: "Who I Am",
       content: "<p>About</p>",
@@ -261,7 +258,15 @@ const envconfig = {
   styles: {},
 };
 
-localStorage.removeItem("windowEnvironmentState");
+try {
+  const savedState = JSON.parse(localStorage.getItem("windowEnvironmentState") || "null");
+  if (savedState && savedState.windows && savedState.windows.length > 0) {
+    envconfig.savedState = savedState;
+  }
+} catch (e) {
+  console.error("Failed to restore window state:", e);
+}
+
 const env = new Environment(envconfig);
 
 /** @type {IconConfig[]} - Default icons to be added to the desktop*/
@@ -338,38 +343,12 @@ const taskbarButtons = [
 env.addTaskbarIcons(taskbarButtons);
 env.addDesktopIcons(icons, envconfig.iconLoadDelay);
 
-const windowintl = setInterval(() => {
-  window.environment = env;
-  window.windowType = Window;
-  window.musicPlayerType = MusicPlayer;
-  window.popupType = Popup;
-  window.welcomeWindowConfig = startupwindows.get("welcome");
-  window.musicWindowConfig = startupwindows.get("music");
-  window.contactWindowConfig = startupwindows.get("contact");
-  window.aboutWindowConfig = startupwindows.get("about");
-  window.projectsWindowConfig = startupwindows.get("projects");
-  window.popupWindowConfig = startupwindows.get("popup");
+env.on("ready", () => {
+  const aboutCfg = { ...startupwindows.get("about"), x: 120, y: 80 };
+  const welcomeCfg = { ...startupwindows.get("welcome"), x: 700, y: 60 };
+  const musicCfg = { ...startupwindows.get("music"), x: 1000, y: 300 };
 
-  window.aboutWindowConfig["x"] = 120;
-  window.aboutWindowConfig["y"] = 80;
-  const intl1 = setInterval(() => {
-    env.newWindow(Window, window.aboutWindowConfig);
-    clearInterval(intl1);
-  }, 1000);
-
-  window.welcomeWindowConfig["x"] = 700;
-  window.welcomeWindowConfig["y"] = 60;
-  const intl2 = setInterval(() => {
-    env.newWindow(Window, window.welcomeWindowConfig);
-    clearInterval(intl2);
-  }, 1250);
-
-  window.musicWindowConfig["x"] = 1000;
-  window.musicWindowConfig["y"] = 300;
-  const intl3 = setInterval(() => {
-    env.newWindow(MusicPlayer, window.musicWindowConfig);
-    clearInterval(intl3);
-  }, 1500);
-
-  clearInterval(windowintl);
-}, 500);
+  setTimeout(() => env.newWindow(Window, aboutCfg), 0);
+  setTimeout(() => env.newWindow(Window, welcomeCfg), 250);
+  setTimeout(() => env.newWindow(MusicPlayer, musicCfg), 500);
+});

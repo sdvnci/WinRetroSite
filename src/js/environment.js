@@ -3,6 +3,7 @@ import { Window } from "./Windows/window.js";
 import Popup from "./Windows/timedwindow.js";
 import { Icon } from "./Icon.js";
 import Taskbar from "./Taskbar.js";
+import EventEmitter from "./EventEmitter.js";
 
 /** @import {WindowConfig} from './Windows/window.js' */
 /** @import {IconConfig} from './Icon.js' */
@@ -32,20 +33,27 @@ import Taskbar from "./Taskbar.js";
  * @constructor
  * @public
  */
-export default class Environment {
+export default class Environment extends EventEmitter {
+  /**
+   * Monotonically increasing counter for window z-indices.
+   * Avoids O(n) renumbering on every focus change.
+   * @private
+   * @type {number}
+   */
+  #zIndexCounter;
+
   /**
    * @param {EnvironmentConfig} envconfig - Configuration object for the environment.
    */
   constructor(envconfig = {}) {
     console.log("Environment constructor started!");
 
-    /**@type {number}*/
-    this.zIndexBase = envconfig.zIndexBase || 100;
+    this.#zIndexCounter = envconfig.zIndexBase || 100;
 
-    /**@type {string}*/
+    /** @type {string} */
     this.background_color = envconfig.styles.background_color || "#FAF9F6";
 
-    /**@type {string}*/
+    /** @type {string} */
     this.background_image =
       envconfig.styles.background_image || "images/bg.png";
 
@@ -82,7 +90,7 @@ export default class Environment {
       height: calc(100% - 40px);
       padding-bottom: 40px;
       box-sizing: border-box;
-      z-index: ${this.zIndexBase - 1};
+      z-index: ${this.#zIndexCounter - 1};
       pointer-events: auto;
     `;
 
@@ -120,10 +128,14 @@ export default class Environment {
     if (envconfig.startupWindows) {
       envconfig.startupWindows.forEach((config, title) => {
         if (config.openOnStart) {
-          this.newWindow(config?.type | Window, config);
+          this.newWindow(config?.type || Window, config);
         }
       });
     }
+
+    // Signal that construction is complete so external code
+    // (e.g. script.js) can open startup windows without polling.
+    this.emit("ready");
   }
 
   /**
@@ -235,7 +247,6 @@ export default class Environment {
       Window.resetCascade();
     }
 
-    this.updateZIndices();
     this.saveState();
   }
 
@@ -329,9 +340,9 @@ export default class Environment {
     } else {
       // Merge config with default config - if attributes are missing, use default
       const defaultconfig = this.windowTypes.get(WindowClass.name);
-      for (const defaultKey in defaultconfig) {
-        config[defaultKey] = config[defaultKey] || defaultconfig[defaultKey];
-      }
+      Object.entries(defaultconfig).forEach(([defaultKey, defaultValue]) => {
+        config[defaultKey] = config[defaultKey] || defaultValue;
+      });
     }
 
     const newWindow = new WindowClass(id, config);
@@ -350,7 +361,7 @@ export default class Environment {
     newWindow.on("drag", () => this.saveState());
     newWindow.on("dragEnd", () => this.saveState());
     newWindow.on("popup", (data) =>
-      this.newWindow(`${crypto.randomUUID()}-${id}`, data, Popup),
+      this.newWindow(Popup, { ...data, id: `${crypto.randomUUID()}-${id}` }),
     );
     newWindow.on("changeTaskbarTitle", (data) => {
       this.taskbar.updateWindowTitle(data.id, data.title);
@@ -358,35 +369,21 @@ export default class Environment {
 
     this.windows.set(newWindow.id, newWindow);
     this.environment.appendChild(newWindow.element);
-    this.updateZIndices();
+    this.bringToFront(newWindow);
     this.saveState();
 
     return newWindow;
   }
 
   /**
-   * Bring a window to the front of the z-index stack.
+   * Bring a window to the front using a monotonic counter.
+   * O(1) instead of re-sorting the entire window stack.
    * @param {Window} window
    */
   bringToFront(window) {
-    const windowArray = Array.from(this.windows.values());
-    const index = windowArray.indexOf(window);
-    if (index !== -1) {
-      windowArray.splice(index, 1);
-      windowArray.push(window);
-      this.windows.clear();
-      windowArray.forEach((w) => this.windows.set(w.id, w));
-      this.updateZIndices();
-      this.saveState();
-    }
-  }
-
-  updateZIndices() {
-    let index = 0;
-    this.windows.forEach((window) => {
-      window.setZIndex(this.zIndexBase + index);
-      index++;
-    });
+    this.#zIndexCounter++;
+    window.setZIndex(this.#zIndexCounter);
+    this.saveState();
   }
 
   startDragging(window) {

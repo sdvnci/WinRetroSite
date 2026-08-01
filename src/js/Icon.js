@@ -65,12 +65,16 @@ class Icon {
       this.image.src = imagePath
     })
 
+    // Preload hover image to avoid flicker on first mouseenter
+    const preload = new Image();
+    preload.src = onhoverPath;
+
     this.image.style.cssText = `
       width: 60px;
       height: 60px;
       margin-bottom: 4px;
       border-radius: 4px;
-      this.transition: all 0.5s;
+      transition: all 0.5s;
     `
 
     this.label.style.cssText = `

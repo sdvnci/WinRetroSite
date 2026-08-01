@@ -1,27 +1,9 @@
-// Event emitter for window events
-class TimerEventEmitter {
-  constructor () {
-    this.listeners = {}
-  }
-
-  on (event, callback) {
-    if (!this.listeners[event]) {
-      this.listeners[event] = []
-    }
-    this.listeners[event].push(callback)
-  }
-
-  emit (event, data) {
-    if (this.listeners[event]) {
-      this.listeners[event].forEach(callback => callback(data))
-    }
-  }
-}
+import EventEmitter from './EventEmitter.js';
 
 /**
  * A robust timer class for handling countdown functionality.
  */
-export default class Timer extends TimerEventEmitter {
+export default class Timer extends EventEmitter {
   /**
    * @type {number|null} - Timer interval ID
    * @private

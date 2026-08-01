@@ -1,3 +1,5 @@
+import EventEmitter from '../EventEmitter.js';
+
 /** @import {IconConfig} from '../Icon.js' */
 
 /**
@@ -27,36 +29,7 @@
 /** @type {number} - Static counter for cascade positioning */
 let cascadeOffset = 0;
 
-/**
- * Base event emitter class for handling window events
- */
-class EventEmitter {
-  /**
-   * @private
-   * @type {object.<string, Function[]>}
-   */
-  #listeners = {};
 
-  /**
-   * Register an event listener
-   * @param {string} event - The event name to listen for
-   * @param {Function} callback - The callback function to execute
-   */
-  on(event, callback) {
-    if (!this.#listeners[event]) this.#listeners[event] = [];
-    this.#listeners[event].push(callback);
-  }
-
-  /**
-   * Emit an event to all registered listeners
-   * @param {string} event - The event name to emit
-   * @param {*} [data] - Optional data to pass to the listeners
-   */
-  emit(event, data) {
-    if (this.#listeners[event])
-      this.#listeners[event].forEach((callback) => callback(data));
-  }
-}
 
 /**
  * Represents a draggable window component with a title bar and content area
@@ -117,7 +90,16 @@ export default class Window extends EventEmitter {
 
     if (this.isMinimized) this.minimize();
 
-    window.addEventListener("resize", this.handleResize);
+    this._resizePending = false;
+    this._debouncedHandleResize = () => {
+      if (this._resizePending) return;
+      this._resizePending = true;
+      requestAnimationFrame(() => {
+        this.handleResize();
+        this._resizePending = false;
+      });
+    };
+    window.addEventListener("resize", this._debouncedHandleResize);
     this.createResizeHandles();
   }
 
@@ -232,9 +214,9 @@ export default class Window extends EventEmitter {
     this.element.style.display = "flex";
     this.element.style.flexDirection = "column";
 
-    for (const key in this.#config.styles) {
-      this.element.style[key] = this.#config.styles[key];
-    }
+    Object.entries(this.#config.styles).forEach(([key, value]) => {
+      this.element.style[key] = value;
+    });
 
     this.titleBar = document.createElement("div");
     this.titleBar.className = "window-title-bar title-bar";
@@ -527,7 +509,7 @@ export default class Window extends EventEmitter {
    * Removes the window from the DOM and cleans up event listeners
    */
   destroy() {
-    window.removeEventListener("resize", this.handleResize);
+    window.removeEventListener("resize", this._debouncedHandleResize);
     document.removeEventListener("mousemove", this.resize);
     document.removeEventListener("mouseup", this.endResize);
     this.element.remove();
