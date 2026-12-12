@@ -46,6 +46,7 @@ export default class Environment extends EventEmitter {
    * @param {EnvironmentConfig} envconfig - Configuration object for the environment.
    */
   constructor(envconfig = {}) {
+    super();
     console.log("Environment constructor started!");
 
     this.#zIndexCounter = envconfig.zIndexBase || 100;
@@ -135,7 +136,7 @@ export default class Environment extends EventEmitter {
 
     // Signal that construction is complete so external code
     // (e.g. script.js) can open startup windows without polling.
-    this.emit("ready");
+    setTimeout(() => this.emit("ready"), 0);
   }
 
   /**

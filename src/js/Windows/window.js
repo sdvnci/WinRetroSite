@@ -214,7 +214,7 @@ export default class Window extends EventEmitter {
     this.element.style.display = "flex";
     this.element.style.flexDirection = "column";
 
-    Object.entries(this.#config.styles).forEach(([key, value]) => {
+    Object.entries(this.#config.styles || {}).forEach(([key, value]) => {
       this.element.style[key] = value;
     });
 

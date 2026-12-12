@@ -119,6 +119,7 @@ const startupwindows = new Map([
       title: "Projects!",
       content: "<p>Projects</p>",
       initialURL: "/projects",
+      styles: { minHeight: "10px", minWidth: "10px" },
     },
   ],
   [
@@ -268,6 +269,13 @@ try {
 }
 
 const env = new Environment(envconfig);
+
+window.environment = env;
+window.windowType = Window;
+window.musicPlayerType = MusicPlayer;
+window.projectsWindowConfig = startupwindows.get("projects");
+window.contactWindowConfig = startupwindows.get("contact");
+window.musicWindowConfig = startupwindows.get("music");
 
 /** @type {IconConfig[]} - Default icons to be added to the desktop*/
 const icons = [
