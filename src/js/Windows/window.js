@@ -973,7 +973,18 @@ export default class Window extends EventEmitter {
         }),
     );
 
-    await Promise.all([...imageLoads, ...styleLoads]);
+    const iframeLoads = Array.from(
+      this.contentArea.querySelectorAll("iframe"),
+    ).map(
+      (frame) =>
+        new Promise((resolve) => {
+          const done = () => resolve();
+          frame.addEventListener("load", done, { once: true });
+          setTimeout(done, 8000);
+        }),
+    );
+
+    await Promise.all([...imageLoads, ...styleLoads, ...iframeLoads]);
   }
 
   /**

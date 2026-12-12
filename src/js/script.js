@@ -157,6 +157,20 @@ const startupwindows = new Map([
     },
   ],
   [
+    "resume",
+    {
+      height: 900,
+      width: 750,
+      position: "center",
+      icon: null,
+      title: "Resume",
+      content: "<p>Resume</p>",
+      initialURL: "/resume",
+      singleInstance: true,
+      styles: { minHeight: "300px", minWidth: "300px" },
+    },
+  ],
+  [
     "contact",
     {
       height: 500,
@@ -310,6 +324,7 @@ window.musicPlayerType = MusicPlayer;
 window.projectsWindowConfig = startupwindows.get("projects");
 window.contactWindowConfig = startupwindows.get("contact");
 window.musicWindowConfig = startupwindows.get("music");
+window.resumeWindowConfig = startupwindows.get("resume");
 
 /** @type {IconConfig[]} - Default icons to be added to the desktop*/
 const icons = [
