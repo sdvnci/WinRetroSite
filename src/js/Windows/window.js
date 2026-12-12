@@ -909,6 +909,24 @@ export default class Window extends EventEmitter {
     await this.handleStyles(styles, body);
 
     this.contentArea.innerHTML = body.innerHTML;
+
+    // The HTML is in the DOM now, but <img> loading is still async.
+    // Keep the window's progress bar visible until they settle (or time out).
+    await Promise.all(
+      Array.from(this.contentArea.querySelectorAll("img")).map(
+        (img) =>
+          new Promise((resolve) => {
+            if (img.complete) {
+              resolve();
+              return;
+            }
+            const done = () => resolve();
+            img.addEventListener("load", done, { once: true });
+            img.addEventListener("error", done, { once: true });
+            setTimeout(done, 5000);
+          }),
+      ),
+    );
   }
 
   /**
