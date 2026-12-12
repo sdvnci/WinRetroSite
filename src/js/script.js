@@ -340,7 +340,7 @@ const taskbarButtons = [
   {
     title: "Source",
     clickhandler: () =>
-      window.open("https://github.com/sudoDeVinci/devinci.cloud-frontend"),
+      window.open("https://github.com/sdvnci/devinci.cloud-frontend"),
   },
   {
     title: "About Me",
