@@ -13,7 +13,37 @@ import SecretWindow from "./Windows/secretwindow.js";
 /** @import {EnvironmentConfigStyleGuide} from './environment.js' */
 
 const loadingScreen = document.getElementById("FullScreenLoading");
-if (loadingScreen) {
+let splashDismissed = false;
+
+/**
+ * Resolve once a window has swapped in its real content (or timed out), so
+ * the splash screen reflects actual readiness rather than a fixed timer.
+ * @param {Window} win
+ * @param {number} [timeout=8000]
+ * @returns {Promise<void>}
+ */
+const waitForWindowContent = (win, timeout = 8000) =>
+  new Promise((resolve) => {
+    if (win.contentLoaded) {
+      resolve();
+      return;
+    }
+
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve();
+    };
+    const timer = setTimeout(finish, timeout);
+    win.on("contentLoaded", finish);
+  });
+
+const fadeOutLoadingScreen = () => {
+  if (!loadingScreen || splashDismissed) return;
+  splashDismissed = true;
+
   let opacity = 1;
   const FADE_STEP = 0.02;
 
@@ -27,8 +57,12 @@ if (loadingScreen) {
       loadingScreen.style.pointerEvents = "none";
     }
   };
-  setTimeout(fadeOut, 1000);
-}
+  requestAnimationFrame(fadeOut);
+};
+
+// Keep the boot screen up for at least a beat, but never hide it before the
+// initial windows have painted their content.
+const splashMinimum = new Promise((resolve) => setTimeout(resolve, 1000));
 
 /** @type {Map<string, WindowConfig>} */
 const startupwindows = new Map([
@@ -351,12 +385,22 @@ const taskbarButtons = [
 env.addTaskbarIcons(taskbarButtons);
 env.addDesktopIcons(icons, envconfig.iconLoadDelay);
 
-env.on("ready", () => {
+env.on("ready", async () => {
   const aboutCfg = { ...startupwindows.get("about"), x: 120, y: 80 };
   const welcomeCfg = { ...startupwindows.get("welcome"), x: 700, y: 60 };
   const musicCfg = { ...startupwindows.get("music"), x: 1000, y: 300 };
 
-  setTimeout(() => env.newWindow(Window, aboutCfg), 0);
-  setTimeout(() => env.newWindow(Window, welcomeCfg), 250);
-  setTimeout(() => env.newWindow(MusicPlayer, musicCfg), 500);
+  // Open all initial windows immediately; their fetches and images run in
+  // parallel instead of waiting on artificial stagger timers.
+  const startupWindows = [
+    env.newWindow(Window, aboutCfg),
+    env.newWindow(Window, welcomeCfg),
+    env.newWindow(MusicPlayer, musicCfg),
+  ];
+
+  await Promise.all([
+    splashMinimum,
+    ...startupWindows.map((win) => waitForWindowContent(win)),
+  ]);
+  fadeOutLoadingScreen();
 });

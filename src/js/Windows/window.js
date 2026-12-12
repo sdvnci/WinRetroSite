@@ -72,6 +72,7 @@ export default class Window extends EventEmitter {
     this.initialMouseY = 0;
     this.children = [];
     this.singleInstance = config.singleInstance || false;
+    this.contentLoaded = false;
 
     // Bind methods once to enable proper event listener cleanup
     this.handleResize = this.handleResize.bind(this);
@@ -279,8 +280,15 @@ export default class Window extends EventEmitter {
 
     this.element.onclick = () => this.emit("focus", this);
 
-    if (this.#config?.initialURL)
+    if (this.#config?.initialURL) {
       await this.fetchWindowContents(this.#config.initialURL);
+    } else {
+      // Let the constructor (including subclass setup) finish first.
+      setTimeout(() => {
+        this.contentLoaded = true;
+        this.emit("contentLoaded", this);
+      }, 0);
+    }
   }
 
   /**
@@ -705,20 +713,11 @@ export default class Window extends EventEmitter {
    * @param {HTMLBodyElement} page
    */
   async handleStyles(styles, page) {
-    const outstyles = [];
-
-    for (const style of styles) {
-      try {
-        const response = await fetch(style.href);
-        const styleElement = document.createElement("style");
-        styleElement.textContent = await response.text();
-        outstyles.push(styleElement);
-      } catch (err) {
-        console.error("Failed to load external stylesheet:", err);
-      }
-    }
-
-    outstyles.forEach((style) => page.appendChild(style));
+    // Append <link> elements instead of fetching the CSS first. The browser
+    // can then load stylesheets and images in parallel once the content is
+    // inserted, instead of serialising an extra round trip before images
+    // are even discovered.
+    styles.forEach((style) => page.appendChild(style.cloneNode(true)));
   }
 
   /**
@@ -732,13 +731,18 @@ export default class Window extends EventEmitter {
     this.title = "Loading...";
     this.titleText.textContent = this.title;
 
-    // Create a container for centering
+    // Keep the loader as an overlay so content and its assets can load
+    // behind it without the progress bar disappearing early.
     const loadingContainer = document.createElement("div");
     loadingContainer.style.display = "flex";
     loadingContainer.style.justifyContent = "center";
     loadingContainer.style.alignItems = "center";
     loadingContainer.style.height = "100%";
     loadingContainer.style.width = "100%";
+    loadingContainer.style.position = "absolute";
+    loadingContainer.style.inset = "0";
+    loadingContainer.style.zIndex = "10";
+    loadingContainer.style.background = "silver";
 
     // Create progress bar with limited width
     const loadingBar = document.createElement("div");
@@ -762,7 +766,7 @@ export default class Window extends EventEmitter {
       return new Promise((resolve) => {
         requestAnimationFrame(() => {
           innerbar.style.width = `${percent}%`;
-          setTimeout(resolve, 50);
+          resolve();
         });
       });
     };
@@ -770,13 +774,23 @@ export default class Window extends EventEmitter {
     try {
       await updateProgress(20);
 
-      const response = await fetch(url);
-      if (!response.ok)
-        throw new Error(`HTTP error! status: ${response.status}`);
+      // Small pages (About/Welcome) are pre-rendered into the document as
+      // <template> elements by the server, so opening them needs no request.
+      const preloaded = Array.from(
+        document.querySelectorAll("template[data-window-url]"),
+      ).find((template) => template.dataset.windowUrl === url);
+
+      let data;
+      if (preloaded) {
+        data = preloaded.innerHTML;
+      } else {
+        const response = await fetch(url);
+        if (!response.ok)
+          throw new Error(`HTTP error! status: ${response.status}`);
+        data = await response.text();
+      }
 
       await updateProgress(40);
-
-      const data = await response.text();
       const page = new DOMParser().parseFromString(data, "text/html");
 
       await updateProgress(60);
@@ -786,21 +800,24 @@ export default class Window extends EventEmitter {
       this.titleText.textContent = this.title;
       this.changeTaskbarTitle(this.title);
 
-      // Clear content area first
-      this.contentArea.innerHTML = "";
-
       // Special handling for Doom or other games
       if (url.includes("/doom")) {
+        this.contentArea.innerHTML = "";
         await this.handleGameContent(page);
+        this.contentArea.appendChild(loadingContainer);
       } else {
-        await this.handleRegularContent(page);
+        await this.handleRegularContent(page, loadingContainer);
       }
 
       await updateProgress(100);
+      loadingContainer.remove();
     } catch (err) {
       console.error("Failed to fetch window contents:", err);
       this.title = oldTitle;
       this.contentArea.innerHTML = oldContent;
+    } finally {
+      this.contentLoaded = true;
+      this.emit("contentLoaded", this);
     }
   }
 
@@ -891,8 +908,9 @@ export default class Window extends EventEmitter {
   /**
    * Handle regular content (non-games)
    * @param {Document} page - The parsed HTML document
+   * @param {HTMLElement} [loadingContainer] - Loader overlay to keep visible
    */
-  async handleRegularContent(page) {
+  async handleRegularContent(page, loadingContainer) {
     const inbody = page.querySelector("body");
     let body = document.createElement("div");
 
@@ -903,30 +921,59 @@ export default class Window extends EventEmitter {
     }
 
     const scripts = Array.from(page.querySelectorAll("script"));
-    const styles = Array.from(page.querySelectorAll('link[rel="stylesheet"]'));
+    // Page CSS may be a <link> or an inlined <style> parsed into <head>.
+    const styles = Array.from(
+      page.querySelectorAll('style, link[rel="stylesheet"]'),
+    );
 
     await this.handleScripts(scripts, body);
     await this.handleStyles(styles, body);
 
     this.contentArea.innerHTML = body.innerHTML;
 
-    // The HTML is in the DOM now, but <img> loading is still async.
-    // Keep the window's progress bar visible until they settle (or time out).
-    await Promise.all(
-      Array.from(this.contentArea.querySelectorAll("img")).map(
-        (img) =>
-          new Promise((resolve) => {
-            if (img.complete) {
-              resolve();
-              return;
-            }
-            const done = () => resolve();
-            img.addEventListener("load", done, { once: true });
-            img.addEventListener("error", done, { once: true });
-            setTimeout(done, 5000);
-          }),
-      ),
+    // innerHTML replaced the loader; put it back on top while assets load.
+    if (loadingContainer) this.contentArea.appendChild(loadingContainer);
+
+    const imageLoads = Array.from(this.contentArea.querySelectorAll("img")).map(
+      (img) =>
+        new Promise((resolve) => {
+          if (img.complete && img.naturalWidth > 0) {
+            resolve();
+            return;
+          }
+          const done = () => resolve();
+          img.addEventListener("load", done, { once: true });
+          img.addEventListener("error", done, { once: true });
+          setTimeout(done, 8000);
+        }).then(async () => {
+          if (!img.complete || img.naturalWidth === 0) return;
+          try {
+            // load only means the bytes arrived; decode before revealing so
+            // the first paint doesn't show a blank/partial image.
+            await img.decode();
+          } catch {
+            // Broken images still resolve so a single failure can't block.
+          }
+        }),
     );
+
+    const styleLoads = Array.from(
+      this.contentArea.querySelectorAll('link[rel="stylesheet"]'),
+    ).map(
+      (link) =>
+        new Promise((resolve) => {
+          if (link.sheet) {
+            resolve();
+            return;
+          }
+          const done = () => resolve();
+          link.addEventListener("load", done, { once: true });
+          link.addEventListener("error", done, { once: true });
+          setTimeout(done, 8000);
+        }),
+    );
+
+    await Promise.all([...imageLoads, ...styleLoads]);
   }
 
   /**

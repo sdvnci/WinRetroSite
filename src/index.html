@@ -6,13 +6,30 @@
     <link rel="apple-touch-icon" href="/favicon.ico">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <link rel="stylesheet" href="js/style.css">
-    <link rel="stylesheet" href="https://unpkg.com/98.css" />
+    <link rel="stylesheet" href="/css/98.css" />
     <link rel="stylesheet" href="/css/utility.css">
     <link rel="stylesheet" href="/css/loader.css">
+    <!-- Start the initial desktop/window assets during HTML parsing instead
+         of waiting for the JS bundle to run. -->
+    <link rel="preload" as="image" href="/images/bg.png" />
+    <link rel="preload" as="image" href="/images/clippy.gif" />
+    <link rel="preload" as="image" href="/images/headshot.jpg" />
+    <link rel="preload" as="image" href="/icons/console.png" />
+    <link rel="preload" as="image" href="/icons/music.png" />
+    <link rel="preload" as="image" href="/icons/doom.png" />
+    <link rel="preload" as="image" href="/icons/secrets.png" />
+    <link rel="preload" as="image" href="/icons/support.png" />
+    <link rel="preload" as="image" href="/icons/star.png" />
+    <link rel="preload" as="image" href="/icons/directory_open.png" />
+    <link rel="preload" as="image" href="/images/0.png" />
+    <link rel="preload" as="image" href="/icons/notepad.png" />
+    <link rel="preload" as="image" href="/icons/Notes.png" />
+    <link rel="preload" as="image" href="/icons/Twitter.png" />
+    <link rel="preload" as="image" href="/icons/Gmail.png" />
   </head>
   <body>
     <div id="FullScreenLoading">
-      <img src="/images/bootscreen.png" alt="Loading..." />
+      <img src="/images/bootscreen.webp" alt="Loading..." />
     </div>
     <script defer src="./js/script.js" type="module" language="javascript"></script>
   </body>
